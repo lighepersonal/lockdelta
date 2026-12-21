@@ -14,7 +14,7 @@ Built entirely on the Python 3.11+ standard library (`tomllib`, `json`, `argpars
 ## Install
 
 ```bash
-pip install 'git+https://github.com/lighepersonal/lockdelta.git'
+pip install 'git+https://github.com/lighepersonal/lockdelta.git@v0.2.0'
 ```
 
 For local development:
@@ -68,27 +68,31 @@ anyio     added    —       4.7.0
 1 added, 1 major, 1 minor, 1 patch
 ```
 
-### GitHub Actions Step Summary
+## GitHub Actions
 
-In a `pull_request` workflow, fetch the branch history so Git can find the common ancestor. The summary then shows only the lockfile changes introduced by the pull request.
+Save this as `.github/workflows/dependency-review.yml` to add a lockfile diff to each pull request's workflow summary. The action runs with Python 3.11 or newer and needs the branch history to find the common ancestor.
 
 ```yaml
-- uses: actions/checkout@v4
-  with:
-    fetch-depth: 0
-    ref: ${{ github.event.pull_request.head.sha }}
-- uses: actions/setup-python@v5
-  with:
-    python-version: '3.12'
-- name: Install lockdelta
-  run: python -m pip install 'git+https://github.com/lighepersonal/lockdelta.git'
-- name: Summarize dependency changes
-  env:
-    BASE_REF: ${{ github.base_ref }}
-  run: |
-    lockdelta --ref "origin/${BASE_REF}...HEAD" \
-      --output markdown --details --quiet >> "$GITHUB_STEP_SUMMARY"
+name: Dependency review
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  lockfiles:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: lighepersonal/lockdelta@v0.2.0
 ```
+
+To fail the job on certain updates, set `fail-on` on the Lockdelta step, for example `fail-on: major,downgrade,removed`. For other workflow events, set `base` to the Git ref or commit to compare against.
 
 ## Python API
 

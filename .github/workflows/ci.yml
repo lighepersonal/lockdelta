@@ -25,3 +25,37 @@ jobs:
 
       - name: Run pytest
         run: pytest
+
+  action:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Create a lockfile change
+        run: |
+          git config user.name 'Lockdelta CI'
+          git config user.email 'lockdelta-ci@example.invalid'
+          echo 'click==8.1.8' > requirements.txt
+          git add requirements.txt
+          git commit -m 'Add lockfile for action test'
+          echo 'click==9.0.0' > requirements.txt
+          git commit -am 'Bump Click major version'
+      - uses: ./
+        with:
+          base: HEAD^
+      - uses: ./
+        id: enforce
+        continue-on-error: true
+        with:
+          base: HEAD^
+          fail-on: major
+      - name: Verify the rule failed the action
+        env:
+          OUTCOME: ${{ steps.enforce.outcome }}
+        run: test "$OUTCOME" = failure

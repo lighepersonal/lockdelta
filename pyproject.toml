@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lockdelta"
-version = "0.1.0"
+version = "0.2.0"
 description = "Zero-dependency CLI and Python library for readable, CI-ready diffs of Python lockfiles (uv.lock, poetry.lock, pylock.toml, Pipfile.lock, requirements.txt)."
 readme = "README.md"
 license = { text = "MIT" }
@@ -37,6 +37,10 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/lighepersonal/lockdelta"
+Issues = "https://github.com/lighepersonal/lockdelta/issues"
 
 [project.optional-dependencies]
 dev = [

@@ -1,0 +1,28 @@
+name: Lockdelta
+description: Summarize Python lockfile changes and optionally enforce dependency update rules
+inputs:
+  base:
+    description: Base Git ref or commit SHA. Defaults to the pull request's base commit.
+    required: false
+  fail-on:
+    description: Comma-separated lockdelta rules, such as major,downgrade,removed.
+    required: false
+    default: none
+runs:
+  using: composite
+  steps:
+    - name: Summarize lockfile changes
+      shell: bash
+      env:
+        LOCKDELTA_ACTION_PATH: ${{ github.action_path }}
+        LOCKDELTA_BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        LOCKDELTA_FAIL_ON: ${{ inputs.fail-on }}
+      run: |
+        if [[ -z "$LOCKDELTA_BASE" ]]; then
+          echo 'Set the base input when running Lockdelta outside a pull request.' >&2
+          exit 2
+        fi
+        PYTHONPATH="$LOCKDELTA_ACTION_PATH/src" python -P -m lockdelta \
+          --ref="${LOCKDELTA_BASE}...HEAD" \
+          --fail-on="$LOCKDELTA_FAIL_ON" \
+          --output markdown --details --quiet >> "$GITHUB_STEP_SUMMARY"
