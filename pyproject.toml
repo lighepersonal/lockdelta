@@ -1,0 +1,57 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "lockdelta"
+version = "0.1.0"
+description = "Zero-dependency CLI and Python library for readable, CI-ready diffs of Python lockfiles (uv.lock, poetry.lock, pylock.toml, Pipfile.lock, requirements.txt)."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [
+    { email = "lighepersonal@gmail.com" },
+]
+keywords = [
+    "lockfile",
+    "diff",
+    "uv",
+    "poetry",
+    "pipfile",
+    "pep-751",
+    "pylock",
+    "requirements",
+    "dependencies",
+    "ci",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: Software Development :: Version Control",
+    "Topic :: Utilities",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+]
+
+[project.scripts]
+lockdelta = "lockdelta.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lockdelta"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
