@@ -49,11 +49,14 @@ jobs:
       - uses: ./
         with:
           base: HEAD^
+          packages: httpx
+          fail-on: major
       - uses: ./
         id: enforce
         continue-on-error: true
         with:
           base: HEAD^
+          packages: Click
           fail-on: major
       - name: Verify the rule failed the action
         env:

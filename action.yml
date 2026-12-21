@@ -8,6 +8,9 @@ inputs:
     description: Comma-separated lockdelta rules, such as major,downgrade,removed.
     required: false
     default: none
+  packages:
+    description: Comma-separated package names to include in the summary and rule checks.
+    required: false
 runs:
   using: composite
   steps:
@@ -17,12 +20,18 @@ runs:
         LOCKDELTA_ACTION_PATH: ${{ github.action_path }}
         LOCKDELTA_BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
         LOCKDELTA_FAIL_ON: ${{ inputs.fail-on }}
+        LOCKDELTA_PACKAGES: ${{ inputs.packages }}
       run: |
         if [[ -z "$LOCKDELTA_BASE" ]]; then
           echo 'Set the base input when running Lockdelta outside a pull request.' >&2
           exit 2
         fi
+        package_args=()
+        if [[ -n "$LOCKDELTA_PACKAGES" ]]; then
+          package_args+=(--package="$LOCKDELTA_PACKAGES")
+        fi
         PYTHONPATH="$LOCKDELTA_ACTION_PATH/src" python -P -m lockdelta \
           --ref="${LOCKDELTA_BASE}...HEAD" \
           --fail-on="$LOCKDELTA_FAIL_ON" \
+          "${package_args[@]}" \
           --output markdown --details --quiet >> "$GITHUB_STEP_SUMMARY"

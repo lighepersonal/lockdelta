@@ -14,7 +14,7 @@ Built entirely on the Python 3.11+ standard library (`tomllib`, `json`, `argpars
 ## Install
 
 ```bash
-pip install 'git+https://github.com/lighepersonal/lockdelta.git@v0.2.0'
+pip install 'git+https://github.com/lighepersonal/lockdelta.git@v0.3.0'
 ```
 
 For local development:
@@ -51,6 +51,9 @@ lockdelta uv.lock --output json
 
 # Fail CI when breaking/matching changes happen (exit code 1)
 lockdelta --ref origin/main..HEAD --fail-on major,downgrade,removed
+
+# Only report and enforce changes to these packages
+lockdelta --ref main...HEAD --package pydantic,sqlalchemy --fail-on major,removed
 ```
 
 ### Example output
@@ -89,10 +92,19 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-      - uses: lighepersonal/lockdelta@v0.2.0
+      - uses: lighepersonal/lockdelta@v0.3.0
 ```
 
 To fail the job on certain updates, set `fail-on` on the Lockdelta step, for example `fail-on: major,downgrade,removed`. For other workflow events, set `base` to the Git ref or commit to compare against.
+
+Set `packages` to a comma-separated list of distribution names to limit both the summary and rule checks. Names match regardless of case or whether they use hyphens, underscores, or periods.
+
+```yaml
+- uses: lighepersonal/lockdelta@v0.3.0
+  with:
+    packages: pydantic,sqlalchemy
+    fail-on: major,removed
+```
 
 ## Python API
 

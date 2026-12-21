@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
+from dataclasses import replace
 from pathlib import Path
 from typing import Sequence
 
 from . import __version__
 from .diff import LockDiff, diff_texts
 from .git import GitError, diff_git, get_merge_base, get_repo_root, list_changed_lockfiles
-from .parsers import LockFormat, LockParseError
+from .parsers import LockFormat, LockParseError, normalize_name
 from .render import render_json, render_markdown, render_table
 
 _VALID_FAIL_ON = frozenset(
@@ -30,6 +32,7 @@ _VALID_FAIL_ON = frozenset(
         "other",
     }
 )
+_PACKAGE_NAME = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9._-]*[a-zA-Z0-9])?")
 
 
 def _parse_ref_spec(ref: str) -> tuple[str, str | None]:
@@ -60,6 +63,20 @@ def _parse_fail_on(raw_values: list[str] | None) -> list[str]:
                 )
             rules.append(rule)
     return rules
+
+
+def _parse_packages(raw_values: list[str]) -> set[str]:
+    packages: set[str] = set()
+    for raw in raw_values:
+        for item in raw.split(","):
+            name = item.strip()
+            if not _PACKAGE_NAME.fullmatch(name):
+                raise ValueError(
+                    f"Invalid --package name {name!r}. "
+                    "Use distribution names without extras or version constraints."
+                )
+            packages.add(normalize_name(name))
+    return packages
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -119,6 +136,13 @@ def _build_parser() -> argparse.ArgumentParser:
             "(e.g. major, minor, patch, downgrade, removed, added, any). "
             "Repeatable or comma-separated."
         ),
+    )
+    parser.add_argument(
+        "--package",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Limit output and --fail-on checks to these packages. Repeatable or comma-separated.",
     )
     parser.add_argument(
         "--show-unchanged",
@@ -189,6 +213,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         fail_rules = _parse_fail_on(args.fail_on)
+        packages = _parse_packages(args.package)
     except ValueError as exc:
         print(f"lockdelta: {exc}", file=sys.stderr)
         return 2
@@ -270,6 +295,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (FileNotFoundError, GitError, LockParseError, OSError, ValueError) as exc:
         print(f"lockdelta: {exc}", file=sys.stderr)
         return 2
+
+    if packages:
+        diffs = [
+            replace(
+                diff,
+                changes=tuple(change for change in diff.changes if change.normalized_name in packages),
+            )
+            for diff in diffs
+        ]
 
     visible_diffs = [d for d in diffs if (d.has_changes or not args.quiet or args.show_unchanged)]
 
