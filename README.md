@@ -14,9 +14,7 @@ Built entirely on the Python 3.11+ standard library (`tomllib`, `json`, `argpars
 ## Install
 
 ```bash
-pip install lockdelta
-# or
-uv tool install lockdelta
+pip install 'git+https://github.com/lighepersonal/lockdelta.git'
 ```
 
 For local development:
@@ -40,6 +38,9 @@ lockdelta uv.lock
 # Compare staged changes or a git ref range
 lockdelta uv.lock --staged
 lockdelta uv.lock --ref main..HEAD
+
+# Show the changes introduced on this branch since it diverged from main
+lockdelta --ref main...HEAD
 
 # Diff two files directly (supports '-' for stdin)
 lockdelta old.lock new.lock
@@ -69,10 +70,23 @@ anyio     added    —       4.7.0
 
 ### GitHub Actions Step Summary
 
+In a `pull_request` workflow, fetch the branch history so Git can find the common ancestor. The summary then shows only the lockfile changes introduced by the pull request.
+
 ```yaml
+- uses: actions/checkout@v4
+  with:
+    fetch-depth: 0
+    ref: ${{ github.event.pull_request.head.sha }}
+- uses: actions/setup-python@v5
+  with:
+    python-version: '3.12'
+- name: Install lockdelta
+  run: python -m pip install 'git+https://github.com/lighepersonal/lockdelta.git'
 - name: Summarize dependency changes
+  env:
+    BASE_REF: ${{ github.base_ref }}
   run: |
-    lockdelta --ref "origin/${{ github.base_ref }}..HEAD" \
+    lockdelta --ref "origin/${BASE_REF}...HEAD" \
       --output markdown --details --quiet >> "$GITHUB_STEP_SUMMARY"
 ```
 

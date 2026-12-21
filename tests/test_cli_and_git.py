@@ -107,3 +107,47 @@ def test_git_diff_working_tree_staged_and_range(
     assert "`httpx`" in md
     assert "0.27.0" in md
     assert "0.28.0" in md
+
+
+def test_cli_three_dot_uses_merge_base_on_diverged_branches(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repo = _init_repo(tmp_path)
+    lock = repo / "requirements.txt"
+    lock.write_text("click==8.1.0\n", encoding="utf-8")
+    _git(repo, "add", lock.name)
+    _git(repo, "commit", "-m", "Add lockfile")
+    _git(repo, "branch", "feature")
+    lock.write_text("click==9.0.0\n", encoding="utf-8")
+    _git(repo, "commit", "-am", "Update Click on main")
+    _git(repo, "switch", "feature")
+    lock.write_text("click==8.1.1\n", encoding="utf-8")
+    _git(repo, "commit", "-am", "Patch Click on feature")
+
+    monkeypatch.chdir(repo)
+    assert main(["--ref", "main...HEAD", "--output", "json", "--fail-on", "downgrade"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["patch"] == 1
+    assert main(["--ref", "main..HEAD", "--output", "json", "--fail-on", "downgrade"]) == 1
+    assert json.loads(capsys.readouterr().out)["summary"]["downgrade"] == 1
+
+
+def test_cli_discovers_lockfiles_from_a_subdirectory(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    repo = _init_repo(tmp_path)
+    lock = repo / " dependencies ☃" / "requirements.txt"
+    lock.parent.mkdir()
+    lock.write_text("click==8.1.0\n", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "Add lockfile")
+    lock.write_text("click==8.1.1\n", encoding="utf-8")
+    nested = repo / "app"
+    nested.mkdir()
+
+    monkeypatch.chdir(nested)
+    assert main(["--output", "json"]) == 0
+    assert json.loads(capsys.readouterr().out)["summary"]["patch"] == 1

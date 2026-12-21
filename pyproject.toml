@@ -9,9 +9,6 @@ description = "Zero-dependency CLI and Python library for readable, CI-ready dif
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
-authors = [
-    { email = "lighepersonal@gmail.com" },
-]
 keywords = [
     "lockfile",
     "diff",

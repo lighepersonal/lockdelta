@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 
@@ -35,12 +36,11 @@ def is_lockfile_path(path: str | Path) -> bool:
     return False
 
 
-def _run_git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+def _run_git(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[bytes]:
     try:
         return subprocess.run(
             ["git", *args],
             cwd=cwd,
-            text=True,
             capture_output=True,
             check=False,
         )
@@ -52,25 +52,35 @@ def get_repo_root(cwd: str | Path | None = None) -> Path:
     """Return the root directory of the git repository containing cwd."""
     proc = _run_git(["rev-parse", "--show-toplevel"], cwd=Path(cwd) if cwd else None)
     if proc.returncode != 0:
-        detail = proc.stderr.strip() or "Not a git repository."
+        detail = os.fsdecode(proc.stderr).strip() or "Not a git repository."
         raise GitError(detail)
-    return Path(proc.stdout.strip())
+    return Path(os.fsdecode(proc.stdout.removesuffix(b"\n")))
+
+
+def get_merge_base(base: str, target: str) -> str:
+    """Return the common ancestor used by Git's three-dot diff."""
+    proc = _run_git(["merge-base", "--", base, target])
+    if proc.returncode != 0:
+        detail = os.fsdecode(proc.stderr).strip() or "No common ancestor. Check that both refs have been fetched."
+        raise GitError(f"Cannot find a merge base for {base!r} and {target!r}: {detail}")
+    return proc.stdout.decode("ascii").strip()
 
 
 def _read_git_object(spec: str, repo_root: Path) -> str | None:
     """Read a git object (e.g. 'HEAD:uv.lock' or ':uv.lock'), returning None if absent."""
     proc = _run_git(["show", spec], cwd=repo_root)
     if proc.returncode == 0:
-        return proc.stdout
+        return proc.stdout.decode("utf-8")
     # git returns 128 when a path does not exist in the specified tree/index.
-    stderr_lower = proc.stderr.lower()
+    stderr = os.fsdecode(proc.stderr).strip()
+    stderr_lower = stderr.lower()
     if (
         "does not exist" in stderr_lower
         or "exists on disk, but not in" in stderr_lower
         or "path '" in stderr_lower
     ):
         return None
-    raise GitError(f"git show {spec!r} failed: {proc.stderr.strip()}")
+    raise GitError(f"git show {spec!r} failed: {stderr}")
 
 
 def _to_repo_relative(path: str | Path, repo_root: Path, cwd: Path) -> str:
@@ -96,38 +106,29 @@ def list_changed_lockfiles(
     start_dir = Path(cwd) if cwd else Path.cwd()
     repo_root = get_repo_root(start_dir)
 
+    args = ["diff", "--name-only", "-z"]
     if staged:
-        args = ["diff", "--name-only", "--cached", base]
+        args.extend(["--cached", base])
     elif target is not None:
-        args = ["diff", "--name-only", base, target]
+        args.extend([base, target])
     else:
-        args = ["diff", "--name-only", base]
+        args.append(base)
 
     proc = _run_git(args, cwd=repo_root)
     if proc.returncode != 0:
-        raise GitError(f"git {' '.join(args)} failed: {proc.stderr.strip()}")
+        raise GitError(f"git {' '.join(args)} failed: {os.fsdecode(proc.stderr).strip()}")
 
-    found: list[str] = []
-    seen: set[str] = set()
-    for line in proc.stdout.splitlines():
-        rel = line.strip()
-        if rel and rel not in seen and is_lockfile_path(rel):
-            seen.add(rel)
-            found.append(rel)
+    paths = set(os.fsdecode(proc.stdout).split("\0"))
 
     # Also include untracked lockfiles when comparing against working tree.
     if not staged and target is None:
         untracked = _run_git(
-            ["ls-files", "--others", "--exclude-standard"], cwd=repo_root
+            ["ls-files", "-z", "--others", "--exclude-standard"], cwd=repo_root
         )
         if untracked.returncode == 0:
-            for line in untracked.stdout.splitlines():
-                rel = line.strip()
-                if rel and rel not in seen and is_lockfile_path(rel):
-                    seen.add(rel)
-                    found.append(rel)
+            paths.update(os.fsdecode(untracked.stdout).split("\0"))
 
-    return sorted(found)
+    return sorted(path for path in paths if is_lockfile_path(path))
 
 
 def diff_git(

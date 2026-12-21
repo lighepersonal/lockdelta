@@ -10,7 +10,7 @@ from typing import Sequence
 
 from . import __version__
 from .diff import LockDiff, diff_texts
-from .git import GitError, diff_git, list_changed_lockfiles
+from .git import GitError, diff_git, get_merge_base, get_repo_root, list_changed_lockfiles
 from .parsers import LockFormat, LockParseError
 from .render import render_json, render_markdown, render_table
 
@@ -33,10 +33,11 @@ _VALID_FAIL_ON = frozenset(
 
 
 def _parse_ref_spec(ref: str) -> tuple[str, str | None]:
-    """Parse 'BASE' or 'BASE..TARGET' into (base, target)."""
+    """Parse a ref or range into the comparison's base and target."""
     if "..." in ref:
         base, target = ref.split("...", 1)
-        return (base or "HEAD", target or None)
+        target = target or "HEAD"
+        return get_merge_base(base or "HEAD", target), target
     if ".." in ref:
         base, target = ref.split("..", 1)
         return (base or "HEAD", target or None)
@@ -88,7 +89,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--ref",
         default="HEAD",
         metavar="REF",
-        help="Git ref or range (e.g. main, HEAD~1, main..HEAD). Default: HEAD.",
+        help="Git ref or range (e.g. main, main..HEAD, main...HEAD). Default: HEAD.",
     )
     parser.add_argument(
         "--staged",
@@ -192,13 +193,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"lockdelta: {exc}", file=sys.stderr)
         return 2
 
-    base_ref, target_ref = _parse_ref_spec(args.ref)
-    if args.staged and target_ref is not None:
-        print("lockdelta: cannot combine --staged with a ref range.", file=sys.stderr)
-        return 2
-
     diffs: list[LockDiff] = []
     try:
+        base_ref, target_ref = _parse_ref_spec(args.ref)
+        if args.staged and target_ref is not None:
+            raise ValueError("cannot combine --staged with a ref range.")
+
         if len(args.paths) == 2 and not args.all:
             old_spec, new_spec = args.paths
             if old_spec == "-" and new_spec == "-":
@@ -227,11 +227,16 @@ def main(argv: Sequence[str] | None = None) -> int:
                 )
             )
         elif len(args.paths) == 0 or args.all:
-            targets = list(args.paths) if args.paths else list_changed_lockfiles(
-                base=base_ref,
-                target=target_ref,
-                staged=args.staged,
-            )
+            diff_cwd = None
+            targets = args.paths
+            if not targets:
+                diff_cwd = get_repo_root()
+                targets = list_changed_lockfiles(
+                    base=base_ref,
+                    target=target_ref,
+                    staged=args.staged,
+                    cwd=diff_cwd,
+                )
             if not targets:
                 if not args.quiet:
                     if args.output == "json":
@@ -247,6 +252,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         target=target_ref,
                         staged=args.staged,
                         format=args.format,
+                        cwd=diff_cwd,
                     )
                 )
         else:
