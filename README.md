@@ -22,7 +22,7 @@ uv tool install lockdelta
 For local development:
 
 ```bash
-git clone https://github.com/<you>/lockdelta.git
+git clone https://github.com/lighepersonal/lockdelta.git
 cd lockdelta
 pip install -e ".[dev]"
 pytest
